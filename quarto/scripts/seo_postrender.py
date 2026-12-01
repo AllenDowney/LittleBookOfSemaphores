@@ -6,6 +6,10 @@ render instead: "The Little Book of Semaphores, SECTION: " plus the page's first
 real paragraph, cut to about 155 characters at a word. The home page gets
 BOOK_DESCRIPTION. Pages that already have a description are left alone.
 
+Also adds the page-view counter (greenteapress.com/gh.gif, counted from the
+greenteapress.com access logs; no cookies, no third party; GreenTeaPress Task 15)
+to every page that lacks it.
+
 Run by `quarto render` (project: post-render in _quarto.yml); can also be run by
 hand from quarto/:  python3 scripts/seo_postrender.py
 """
@@ -21,6 +25,8 @@ BOOK_DESCRIPTION = (
     'programming, built around reusable patterns, with a hint before each solution.'
 )
 DESC_LEN = 155
+COUNTER = ('<script>new Image().src="https://greenteapress.com/gh.gif?u="+encodeURIComponent(location.href)'
+           '+"&r="+encodeURIComponent(document.referrer)</script>')
 
 
 def text_of(fragment):
@@ -54,25 +60,26 @@ def describe(page, is_index):
 
 def main():
     out = os.environ.get('QUARTO_PROJECT_OUTPUT_DIR', '_book')
-    n = 0
+    n = c = 0
     for path in glob.glob(os.path.join(out, '**', '*.html'), recursive=True):
         rel = os.path.relpath(path, out)
         if rel.startswith(('site_libs', 'assets')):
             continue
-        page = open(path, encoding='utf-8').read()
-        if re.search(r'<meta[^>]+name="description"', page):
-            continue
-        desc = describe(page, rel == 'index.html')
-        if not desc:
-            continue
-        tag = f'<meta name="description" content="{html.escape(desc, quote=True)}">\n'
-        m = re.search(r'<title>', page)
-        if m:
-            page = page[:m.start()] + tag + page[m.start():]
+        page = original = open(path, encoding='utf-8').read()
+        if not re.search(r'<meta[^>]+name="description"', page):
+            desc = describe(page, rel == 'index.html')
+            m = re.search(r'<title>', page)
+            if desc and m:
+                tag = f'<meta name="description" content="{html.escape(desc, quote=True)}">\n'
+                page = page[:m.start()] + tag + page[m.start():]
+                n += 1
+        if 'greenteapress.com/gh.gif' not in page and '</body>' in page:
+            page = page.replace('</body>', COUNTER + '\n</body>', 1)
+            c += 1
+        if page != original:
             with open(path, 'w', encoding='utf-8') as f:
                 f.write(page)
-            n += 1
-    print(f'seo_postrender: descriptions added to {n} pages')
+    print(f'seo_postrender: descriptions added to {n} pages, counter to {c}')
 
     # The home page's canonical is the folder URL; list it the same way in the sitemap
     sitemap = os.path.join(out, 'sitemap.xml')
